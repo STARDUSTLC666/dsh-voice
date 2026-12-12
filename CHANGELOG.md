@@ -1,5 +1,14 @@
 # 更新记录
 
+## 0.11.6 (2026-12-12)
+
+- 长文本分段保留标点后的实际空格，避免把 14:30、1,234.56、版本号和域名拆开或凭空插入空格。
+- Keep punctuation spacing and avoid breaking times, decimal values, version numbers and domains at internal punctuation when chunking long speech.
+- 关闭本插件的自动检查时，同时取消排队与进行中的后台检查，忽略迟到结果。手动检查和其他插件不受影响；重启时保留完整的插件更新缓存并跳过损坏记录。
+- Cancel queued and in-flight background checks per plugin without interrupting manual checks or other plugins. Keep the complete update cache across restarts and skip malformed records.
+- 避免迟到的轮询结果覆盖更新页面的新状态。
+- Prevent a delayed poll from replacing a newer status in the update controls.
+
 ## 0.11.5 (2026-11-28)
 
 - 修复无空格长文在分段边界拆开生僻汉字和 emoji、导致朗读文本损坏的问题。

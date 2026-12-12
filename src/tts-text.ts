@@ -41,16 +41,26 @@ export function cleanMarkdownForSpeech(text: string): string {
   return out.trim()
 }
 
+// Subtitle cues only carry words; unlike long speech input they lack the original whitespace.
 function needsSpaceBetween(left: string, right: string): boolean {
   return /[A-Za-z0-9.?!;,:]$/.test(left) && /^[A-Za-z0-9]/.test(right)
 }
+
+// Keep separators in their original text. A period in a version or domain,
+// or a comma/colon between digits, is not a natural pause.
+const speechBoundaries = [
+  /\n+/,
+  /(?<=[。！？；!?;])|(?<=\.)(?![A-Za-z0-9])/,
+  /(?<=[，、：])|(?<=[,:])(?!\d)/,
+  /\s+/,
+]
 
 function splitAtLevel(unit: string, maxChars: number, level: number): string[] {
   const trimmed = unit.trim()
   if (trimmed === '') return []
   if (trimmed.length <= maxChars) return [trimmed]
 
-  if (level >= 4) {
+  if (level >= speechBoundaries.length) {
     const slices: string[] = []
     let chunk = ''
     for (const character of trimmed) {
@@ -64,16 +74,7 @@ function splitAtLevel(unit: string, maxChars: number, level: number): string[] {
     return slices
   }
 
-  const splitters = [
-    /\n+/,
-    /(?<=[。！？；.!?;])\s*/,
-    /(?<=[，、,：:])\s*/,
-    /\s+/,
-  ]
-  const rawParts = trimmed
-    .split(splitters[level])
-    .map((part) => part.trim())
-    .filter((part) => part !== '')
+  const rawParts = trimmed.split(speechBoundaries[level])
 
   if (rawParts.length <= 1) {
     return splitAtLevel(trimmed, maxChars, level + 1)
@@ -82,7 +83,9 @@ function splitAtLevel(unit: string, maxChars: number, level: number): string[] {
   const chunks: string[] = []
   let current = ''
 
-  for (const part of rawParts) {
+  for (const raw of rawParts) {
+    const part = raw.trim()
+    if (!part) continue
     if (part.length > maxChars) {
       if (current !== '') {
         chunks.push(current)
@@ -97,7 +100,7 @@ function splitAtLevel(unit: string, maxChars: number, level: number): string[] {
       continue
     }
 
-    const sep = level === 0 ? '\n\n' : level === 3 ? ' ' : (needsSpaceBetween(current, part) ? ' ' : '')
+    const sep = level === 0 ? '\n\n' : level === 3 ? ' ' : raw.slice(0, raw.length - raw.trimStart().length)
     if (current.length + sep.length + part.length <= maxChars) {
       current += sep + part
     } else {
