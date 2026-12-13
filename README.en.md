@@ -2,9 +2,9 @@
 
 # Voice
 
-> **Make a wish in chat — turn text into natural speech and audio/video into clean transcripts.**
+> **Generate a voiceover from a script or turn audio and video into transcripts and subtitles.**
 
-Wish-Driven, chat-first voice plugin for DeepSeek Harness (`>=0.2.2-rc.3`) with an optional 5-theme **Voice Studio** sidebar workbench. Ships zero-key Edge neural TTS out of the box with strict session-workspace isolation.
+Audition voices in DeepSeek Harness Voice Studio, carry the speed and pitch into a test read and assign voices to different speakers. The default Edge TTS service needs an internet connection but no API key. Configure speech recognition separately for transcription. Requires DSH `>=0.2.2-rc.3`.
 
 [![npm](https://img.shields.io/npm/v/dsh-voice)](https://www.npmjs.com/package/dsh-voice) [![downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-voice-downloads.svg)](https://www.npmjs.com/package/dsh-voice) [![total downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-voice-total-downloads.svg)](https://www.npmjs.com/package/dsh-voice)
 

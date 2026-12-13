@@ -2,9 +2,9 @@
 
 # Voice
 
-> **一句话许愿，把文字变成自然人声，把音视频变成干净文字。**
+> **给一段文案配音，或把一段录音整理成文字和字幕。**
 
-DeepSeek Harness（`>=0.2.2-rc.3`）许愿式聊天优先语音插件，附带 5 主题 **Voice Studio** 侧边栏工作台；零密钥开箱即用 Edge 神经网络语音，严格限制读写在当前会话工作区内。
+在 DeepSeek Harness 的语音工作室里试听音色，试配台词时沿用选好的语速和音调，也能为不同角色分配声音。默认的 Edge TTS 需要联网，无需密钥。转写音视频请先配置语音识别服务。需要 DSH `>=0.2.2-rc.3`。
 
 [![npm](https://img.shields.io/npm/v/dsh-voice)](https://www.npmjs.com/package/dsh-voice) [![downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-voice-downloads.svg)](https://www.npmjs.com/package/dsh-voice) [![total downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-voice-total-downloads.svg)](https://www.npmjs.com/package/dsh-voice)
 
