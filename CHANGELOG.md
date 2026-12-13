@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.12.0 (2026-12-13)
+
+- 音色目录和人设共用搜索、性别和场景筛选。可直接试听、暂停、继续播放，在小屏上也能切换五个功能页。
+- 「去试配」保留台词，带入人设的语速和音调。在线目录不可用时，切回内置目录并同步更新开关。
+- Search, filter and audition voices and personas in one place. Pause or resume the current sample, close the player and switch tabs on narrow screens.
+- Open a preset in Studio with its rate and pitch while keeping your script. The online switch now reflects the catalog actually loaded.
+
 ## 0.11.6 (2026-12-12)
 
 - 长文本分段保留标点后的实际空格，避免把 14:30、1,234.56、版本号和域名拆开或凭空插入空格。

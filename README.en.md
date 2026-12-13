@@ -52,6 +52,8 @@ For the web profile, replace `desktop` with `web` and restart DSH. Requires DSH 
 <a id="start-using-it"></a>
 ## Get Started in 3 Steps
 
+In Voice Studio, search voices and personas together. Press play to audition a voice and press again to pause. **Use in studio** brings the voice, rate and pitch into the editor while keeping your script. For dialogue, enter one line per speaker and save to the workspace to replay the MP3 with synchronized subtitles.
+
 1. **Make a wish in chat (zero API keys for TTS)**: Ask *"turn `report.md` into a chaptered audiobook with an interactive player"* or *"pick a few podcast voices to audition"* to get MP3s, subtitles, and `.player.html` in 1–2 calls.
 2. **Save habits in chat, add keys only if needed**: Say *"Default to documentary voice and pronounce Nginx as Engine X"* (`voice_prefs` saves live). Open **DSH Settings → Plugins → Voice** only for cloning or cloud ASR keys.
 3. **Play `.player.html` or open Voice Studio**: All artifacts stay safely inside your session workspace with auto-numbering. Open `.player.html` in any browser, or use the sidebar for 8-second mic cloning and library browsing.

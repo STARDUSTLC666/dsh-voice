@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
 
     const words = {
       title: ['语音工作室', 'Voice Studio'],
-      subtitle: ['音色试听、多角色对话合成、8秒克隆角色、同步字幕跟读与词典工作台。', 'Audition voices, compose multi-speaker dialogues, clone mic voices, and play synced subtitles.'],
+      subtitle: ['挑选音色，用自己的台词试听，或制作多角色对话。', 'Audition voices, compose multi-speaker dialogues, clone mic voices, and play synced subtitles.'],
       tabVoices: ['音色与人设', 'Voices & Personas'],
       tabStudio: ['试配与对话合成', 'Studio & Dialogue'],
       tabMic: ['麦克风与克隆角色', 'Mic & Clone Voices'],
@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
       loadError: ['无法连接 Voice Studio。请确认 DSH 仍在运行，然后重试。', 'Cannot load Voice Studio. Check that DSH is running, then retry.'],
       session: ['DSH 会话已失效，请重新打开 DSH 页面。', 'The DSH session has expired. Reopen the DSH page.'],
       readonly: ['当前配置为只读。你可以试听音色、合成对话、浏览成品库并转写录音；保存默认设置或克隆别名需可写权限。', 'Settings are read-only. You can still audition voices, synthesize dialogues, play library media, and transcribe audio.'],
-      guideSummary: ['使用指南与真·创作闭环（点击展开）', 'Creative workflow guide & quick AI voice prompts'],
+      guideSummary: ['使用指南与常用指令', 'Creative workflow guide & quick AI voice prompts'],
       guideStep1: ['1. 选音色/跟读试听：在「音色与人设」搜索或联网加载 300+ Edge 音色，点击 ▶ 试听并在顶部字幕条点击任意句跳转跟读。', '1. Pick & follow along: Browse or fetch 300+ Edge voices, click ▶ to preview, and click any subtitle cue in the top player to seek.'],
       guideStep2: ['2. 多角色台本直出：在「试配与对话合成」直接编排多角色台词、一键合成双人播客试听或保存到 voice_outputs/。', '2. Multi-speaker composer: Arrange multi-role dialogue scripts in Studio and synthesize MP3 + synced cues directly in the panel.'],
       guideStep3: ['3. 8 秒录音建克隆 & 成品库：在「麦克风与克隆角色」朗读 5–10 秒一键生成克隆角色；在「工作区成品库」随时回放音频与同步字幕。', '3. 8s mic clone & library: Record 5–10s to create a custom voice role in 1 click, and replay workspace audio + .srt/.vtt in Library.'],
@@ -36,19 +36,18 @@ window.__ModuleLoader__.load({
       copied: ['已复制', 'Copied'],
       copyStatus: ['已复制指令，粘贴到对话发送即可', 'Prompt copied — paste into chat'],
       copyFailed: ['复制失败', 'Copy failed'],
-      searchVoice: ['搜索音色 ID、地区或风格', 'Search voice ID, locale, or tag'],
+      searchVoice: ['搜索人设、音色、地区或风格', 'Search personas, voices, locales or tags'],
       clear: ['清空', 'Clear'],
       genderAll: ['全部性别', 'All genders'],
       female: ['女声', 'Female'],
       male: ['男声', 'Male'],
       tagAll: ['全部场景标签', 'All tags'],
-      onlineToggle: ['联网加载 300+ 音色', 'Load 300+ online voices'],
+      onlineToggle: ['在线音色', 'Online voices'],
       loadingVoices: ['正在拉取在线目录…', 'Fetching online voices…'],
-      personasTitle: ['开箱即用人设配方（10 套）', 'Ready-to-use Personas (10)'],
+      personasTitle: ['人设配方', 'Personas'],
       voicesTitle: ['音色目录', 'Voice Catalog'],
       speed: ['倍速', 'Speed'],
       noMatches: ['没有匹配的音色，试试清空筛选。', 'No matching voices. Try clearing filters.'],
-      previewReady: ['试听就绪', 'Preview ready'],
       savedDefault: ['已更新默认语音配置', 'Default voice configuration saved'],
       savedConfig: ['配置已保存并立即生效', 'Configuration saved and live'],
     };
@@ -110,10 +109,13 @@ window.__ModuleLoader__.load({
       // Audio follow-along player bar state
       const [previewAudio, setPreviewAudio] = useState(null);
       const [playbackRate, setPlaybackRate] = useState('1.0');
-      const [currentTimeMs, setCurrentTimeMs] = useState(0);
+      const [activeCue, setActiveCue] = useState(-1);
       const audioRef = useRef(null);
 
       // Tab 1: Voices & Personas
+      const [playing, setPlaying] = useState(false);
+      const [catalogMode, setCatalogMode] = useState('all');
+      const studioInput = useRef(null);
       const [voiceQuery, setVoiceQuery] = useState('');
       const [genderFilter, setGenderFilter] = useState('*');
       const [tagFilter, setTagFilter] = useState('*');
@@ -122,7 +124,7 @@ window.__ModuleLoader__.load({
       const [voiceSource, setVoiceSource] = useState('builtin');
 
       // Tab 2: Studio, Visual Multi-Speaker Dialogue Composer & Prompt Builders
-      const [studioText, setStudioText] = useState('你好，欢迎来到 DSH 语音工作室！现在试听自带同步字幕跟读与点击跳播。');
+      const [studioText, setStudioText] = useState(vText('你好，欢迎来到语音工作室。听听这段话的语速和语调。', 'Welcome to Voice Studio. Listen to the pace and tone of this voice.'));
       const [studioVoice, setStudioVoice] = useState('');
       const [studioRate, setStudioRate] = useState('+0%');
       const [studioPitch, setStudioPitch] = useState('+0Hz');
@@ -199,10 +201,16 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         void run(null, {}, value => {
-          if (value?.snapshot?.voices) setVoicesList(value.snapshot.voices);
+          if (value?.snapshot?.voices) {
+            setVoicesList(value.snapshot.voices);
+            const initial = studioSelection(value.snapshot.ttsVoice, value.snapshot);
+            setStudioRate(initial.rate);
+            setStudioPitch(initial.pitch);
+          }
         });
         return () => {
           controller.current?.abort();
+          controller.current = null;
           if (recordTimerRef.current) clearInterval(recordTimerRef.current);
           if (mediaStreamRef.current) {
             for (const track of mediaStreamRef.current.getTracks()) track.stop();
@@ -215,6 +223,14 @@ window.__ModuleLoader__.load({
           audioRef.current.playbackRate = Number(playbackRate) || 1;
         }
       }, [playbackRate, previewAudio]);
+
+      useEffect(() => {
+        const audio = audioRef.current;
+        if (!audio || !previewAudio) return;
+        audio.currentTime = 0;
+        void audio.play().catch(() => {}); // Native controls remain available if autoplay is blocked.
+        return () => audio.pause();
+      }, [previewAudio]);
 
       useEffect(() => {
         if (activeTab === 'library' && !libraryLoaded && !busy) {
@@ -250,21 +266,15 @@ window.__ModuleLoader__.load({
             setBusy('');
             setLoading(false);
           }
-          controller.current = null;
+          if (controller.current === abort) controller.current = null;
         }
       }
 
       function playInPlayerBar(nextAudio, noticeMsg) {
-        setCurrentTimeMs(0);
+        setActiveCue(-1);
+        setPlaying(false);
         setPreviewAudio(nextAudio);
-        if (noticeMsg) setNotice(noticeMsg);
-        setTimeout(() => {
-          if (audioRef.current) {
-            audioRef.current.currentTime = 0;
-            audioRef.current.playbackRate = Number(playbackRate) || 1;
-            void audioRef.current.play().catch(() => {});
-          }
-        }, 30);
+        setNotice(noticeMsg || '');
       }
 
       function triggerPreview(opts, label) {
@@ -279,12 +289,12 @@ window.__ModuleLoader__.load({
                 dataUrl: url,
                 voice: p.voice,
                 fileName: safeFile,
+                catalogKey: label === 'studio' ? undefined : label,
                 durationMs: p.durationMs,
                 durationSec: p.durationSec,
                 bytes: p.bytes,
                 cues: Array.isArray(p.cues) ? p.cues : [],
               },
-              `${t('previewReady')}: ${p.voice} (${p.durationSec}s)`,
             );
           }
         }, key);
@@ -369,10 +379,12 @@ window.__ModuleLoader__.load({
       }
 
       function toggleOnlineVoices(checked) {
-        setOnlineMode(checked);
+        // Reflect the active catalog only after the response has been accepted.
         return run('voices', { online: checked }, value => {
           if (Array.isArray(value?.voices)) setVoicesList(value.voices);
           if (value?.source) setVoiceSource(value.source);
+          setOnlineMode(value?.source === 'edge-online');
+          setTagFilter('*');
           if (value?.source === 'builtin-fallback' && value?.fallbackReason) {
             setNotice(vText('在线目录拉取失败，已回退内置目录：', 'Online fetch failed, using built-in catalog: ') + value.fallbackReason);
           } else if (value?.source === 'edge-online') {
@@ -495,16 +507,8 @@ window.__ModuleLoader__.load({
       const customVoices = state?.customVoices || [];
       const pronunciations = state?.pronunciations || [];
 
-      const availableTags = [...new Set(allVoices.flatMap(v => Array.isArray(v.tags) ? v.tags : []))].sort();
-      const filteredVoices = allVoices.filter(v => {
-        if (genderFilter !== '*' && v.gender !== genderFilter) return false;
-        if (tagFilter !== '*' && !(Array.isArray(v.tags) && v.tags.includes(tagFilter))) return false;
-        const q = voiceQuery.trim().toLowerCase();
-        if (q) {
-          const hay = (v.id + ' ' + v.locale + ' ' + (v.tags || []).join(' ')).toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
+      const catalog = filterStudioCatalog({
+        voices: allVoices, builtins: state?.voices || [], personas, query: voiceQuery, gender: genderFilter, tag: tagFilter,
       });
 
       const podcastPromptText = vText(
@@ -575,7 +579,13 @@ window.__ModuleLoader__.load({
       function renderVoicePlayerBar() {
         if (!previewAudio) return null;
         const cues = Array.isArray(previewAudio.cues) ? previewAudio.cues : [];
+        const follow = e => {
+          const ms = Math.round(e.currentTarget.currentTime * 1000);
+          setActiveCue(cues.findIndex(cue => ms >= cue.startMs && ms < cue.endMs));
+        };
         return h('div', { className: 'voice-player-bar', 'data-dsh-card': '' },
+          h(W.IconButton, { icon: 'close', label: vText('关闭播放器', 'Close player'), className: 'voice-close-player',
+            onClick: () => { setPreviewAudio(null); setPlaying(false); setNotice(''); } }),
           h('div', { className: 'voice-player-top' },
             h('div', { className: 'voice-player-meta' },
               h('strong', null, previewAudio.voice),
@@ -589,11 +599,15 @@ window.__ModuleLoader__.load({
               h('audio', {
                 ref: audioRef,
                 controls: true,
+                onPlay: () => setPlaying(true),
+                onPause: () => setPlaying(false),
+                onEnded: () => setPlaying(false),
+                onError: () => setPlaying(false),
                 src: previewAudio.dataUrl,
                 className: 'voice-audio-el',
-                onTimeUpdate: e => setCurrentTimeMs(Math.round((e.currentTarget.currentTime || 0) * 1000)),
-                onSeeked: e => setCurrentTimeMs(Math.round((e.currentTarget.currentTime || 0) * 1000)),
-                onLoadedMetadata: e => setCurrentTimeMs(Math.round((e.currentTarget.currentTime || 0) * 1000)),
+                onTimeUpdate: follow,
+                onSeeked: follow,
+                onLoadedMetadata: follow,
               }),
               h(W.ChoiceMenu, {
                 label: t('speed'),
@@ -621,21 +635,21 @@ window.__ModuleLoader__.load({
           cues.length > 0
             ? h('div', {
                 className: 'voice-cue-strip',
-                role: 'list',
+                role: 'group',
                 'aria-label': vText('同步字幕跟读（点击任意句跳转播放）', 'Synchronized subtitles (click any cue to seek)'),
               },
                 cues.map((cue, idx) => {
-                  const isActive = currentTimeMs >= cue.startMs && currentTimeMs <= cue.endMs;
+                  const isActive = activeCue === idx;
                   return h('button', {
                     key: (cue.index || idx) + '-' + cue.startMs,
                     type: 'button',
-                    role: 'listitem',
+                    'aria-current': isActive ? 'true' : undefined,
                     className: 'voice-cue-chip' + (isActive ? ' is-active' : ''),
                     title: vText('点击跳转到该句播放', 'Click to seek and play this cue'),
                     onClick: () => {
                       if (audioRef.current) {
                         audioRef.current.currentTime = (cue.startMs || 0) / 1000;
-                        setCurrentTimeMs(cue.startMs || 0);
+                        setActiveCue(idx);
                         void audioRef.current.play().catch(() => {});
                       }
                     },
@@ -649,156 +663,113 @@ window.__ModuleLoader__.load({
         );
       }
 
+      function selectForStudio(id) {
+        const selection = studioSelection(id, state);
+        setStudioVoice(selection.id);
+        setStudioRate(selection.rate);
+        setStudioPitch(selection.pitch);
+      }
+
+      function useInStudio(id) {
+        selectForStudio(id);
+        setActiveTab('studio');
+        requestAnimationFrame(() => {
+          studioInput.current?.scrollIntoView({ block: 'center' });
+          studioInput.current?.focus({ preventScroll: true });
+        });
+      }
+
+      function voiceRow(item, preset) {
+        const { id } = item;
+        const key = (preset ? 'persona:' : 'voice:') + id;
+        const voice = preset ? item.voice : id;
+        const title = preset ? item.label : item.locale || id;
+        const selected = previewAudio?.catalogKey === key;
+        const pending = busy === 'preview:' + key;
+        const isDefault = state.ttsVoice === voice && (!preset || (item.pitch === state.ttsPitch && item.rate === state.ttsRate));
+        const action = pending ? t('auditioning') : selected && playing ? vText('暂停', 'Pause') : t('audition');
+        const prompt = preset
+          ? vText(`请使用角色人设「${item.label}」(${id}) 将以下文本合成为 MP3 语音：`, `Synthesize the following text to MP3 using persona "${item.label}" (${id}):`)
+          : vText(`请使用音色 ${id} 为我朗读以下内容并输出 MP3：`, `Read the following text aloud using voice ${id} and save as MP3:`);
+        function listen() {
+          const player = audioRef.current;
+          if (selected && player && !player.error) {
+            if (!player.paused) { player.pause(); return; }
+            if (player.ended) player.currentTime = 0;
+            void player.play().catch(() => setError(vText('请用播放器开始播放。', 'Press play in the audio player.')));
+            return;
+          }
+          triggerPreview(preset ? { persona: id } : { voice: id }, key);
+        }
+        return h('article', { key, className: 'voice-entry', 'data-catalog-key': key,
+          'data-current': selected ? 'true' : undefined, 'data-default': isDefault ? 'true' : undefined },
+          h(W.Button, { className: 'voice-listen', variant: selected ? 'primary' : 'outline', disabled: !!busy,
+            'aria-label': action + ' · ' + title, title: action, spinning: pending, onClick: listen },
+            selected && playing ? h('span', { className: 'voice-pause', 'aria-hidden': true }) : h(W.Icon, { name: 'play', size: 17 })),
+          h('div', { className: 'voice-caption' },
+            h('div', { className: 'voice-entry-title' },
+              h('strong', null, title),
+              !preset && item.gender ? h('span', { className: 'voice-muted' }, item.gender === 'Male' ? t('male') : t('female')) : null,
+              isDefault ? h('span', { className: 'voice-current-label' }, t('isDefault')) : null,
+              pending ? h('span', { role: 'status' }, action) : null),
+            preset ? h('p', { className: 'voice-muted' }, item.description) : null,
+            h('div', { className: 'voice-attributes' },
+              h('span', { className: 'voice-mono', title: id }, voice),
+              preset ? h('span', null, item.rate + ' · ' + item.pitch) : null,
+              !preset && item.tags?.length ? h('span', null, item.tags.join(' · ')) : null)),
+          h('div', { className: 'voice-entry-actions' },
+            h(W.Button, { disabled: !!busy, onClick: () => useInStudio(id), title: vText('保留台词，在试配台调整声音', 'Keep the script and adjust this voice in Studio') },
+              vText('去试配', 'Use in studio')),
+            h(W.Button, { variant: 'ghost', disabled: !writable || !!busy || isDefault,
+              onClick: () => run('updateConfig', {
+                patch: preset ? { ttsVoice: voice, ttsRate: item.rate, ttsPitch: item.pitch } : { ttsVoice: voice },
+              }, () => setNotice(t('savedDefault') + ' · ' + title)) }, vText('设为默认', 'Set default')),
+            h(W.CopyPrompt, { variant: 'ghost', prompt, label: vText('复制指令', 'Copy prompt'), copiedLabel: t('copied'),
+              statusText: t('copyStatus'), failedText: t('copyFailed') })));
+      }
+
       function renderVoicesTab() {
-        return h('div', { className: 'voice-section-stack' },
-          h('div', { className: 'voice-filter-bar', 'data-dsh-card': '' },
-            h(W.Search, {
-              label: t('searchVoice'),
-              clearLabel: t('clear'),
-              value: voiceQuery,
-              onChange: e => setVoiceQuery(e.target.value),
-            }),
+        const filters = Boolean(voiceQuery.trim()) || genderFilter !== '*' || tagFilter !== '*';
+        const showPersonas = catalogMode !== 'voices' && catalog.personas.length > 0;
+        const showVoices = catalogMode !== 'personas' && catalog.voices.length > 0;
+        const compact = catalogMode === 'all' && !filters && catalog.personas.length > 3;
+        const visible = compact ? catalog.personas.slice(0, 3) : catalog.personas;
+        const clear = () => { setVoiceQuery(''); setGenderFilter('*'); setTagFilter('*'); setCatalogMode('all'); };
+        const modes = [
+          ['all', vText('全部', 'All')],
+          ['personas', vText('人设', 'Personas') + ' ' + catalog.personas.length],
+          ['voices', vText('音色', 'Voices') + ' ' + catalog.voices.length],
+        ];
+        return h('div', { className: 'voice-section-stack voice-browser' },
+          h('div', { className: 'voice-filter-bar' },
+            h(W.Search, { label: t('searchVoice'), clearLabel: t('clear'), value: voiceQuery, onChange: e => setVoiceQuery(e.target.value) }),
             h(W.ChoiceMenu, {
-              icon: 'filter',
-              label: t('genderAll'),
-              value: genderFilter,
-              items: [
-                { id: '*', label: t('genderAll') },
-                { id: 'Female', label: t('female') },
-                { id: 'Male', label: t('male') },
-              ],
+              icon: 'filter', label: t('genderAll'), value: genderFilter, className: 'voice-filter-select',
+              items: [{ id: '*', label: t('genderAll') }, { id: 'Female', label: t('female') }, { id: 'Male', label: t('male') }],
               onChange: setGenderFilter,
-              className: 'voice-filter-select',
             }),
             h(W.ChoiceMenu, {
-              icon: 'folder',
-              label: t('tagAll'),
-              value: tagFilter,
-              items: [
-                { id: '*', label: t('tagAll') },
-                ...availableTags.map(tag => ({ id: tag, label: tag })),
-              ],
+              icon: 'folder', label: t('tagAll'), value: tagFilter, className: 'voice-filter-select',
+              items: [{ id: '*', label: t('tagAll') }, ...catalog.tags.map(tag => ({ id: tag, label: tag }))],
               onChange: setTagFilter,
-              className: 'voice-filter-select',
-            }),
-            h(W.Switch, {
-              label: busy === 'voices' ? t('loadingVoices') : t('onlineToggle'),
-              checked: onlineMode,
-              disabled: !!busy,
-              onChange: toggleOnlineVoices,
-            }),
-          ),
-          h('section', { className: 'voice-block' },
+            })),
+          h('div', { className: 'voice-catalog-bar' },
+            h('div', { className: 'voice-mode', role: 'group', 'aria-label': vText('目录范围', 'Catalog') },
+              modes.map(([mode, title]) => h(W.Button, { key: mode, variant: 'ghost', 'aria-pressed': catalogMode === mode,
+                onClick: () => setCatalogMode(mode) }, title))),
+            filters ? h(W.Button, { variant: 'ghost', icon: 'close', onClick: clear }, vText('重置筛选', 'Reset filters')) : null,
+            h(W.Switch, { label: busy === 'voices' ? t('loadingVoices') : t('onlineToggle'), checked: onlineMode, disabled: !!busy, onChange: toggleOnlineVoices })),
+          showPersonas ? h('section', { className: 'voice-list' },
             h('div', { className: 'voice-block-head' },
-              h('h3', { 'data-dsh-editorial-heading': '' }, t('personasTitle')),
-              h('span', { className: 'dsh-wb-count' }, personas.length),
-            ),
-            h('div', { className: 'voice-card-grid' },
-              personas.map(p => h('article', { key: p.id, className: 'voice-card', 'data-dsh-card': '' },
-                h('div', { className: 'voice-card-top' },
-                  h('strong', null, p.label),
-                  h('span', { className: 'dsh-wb-tag' }, p.id),
-                ),
-                h('p', { className: 'voice-muted' }, p.description),
-                h('p', { className: 'voice-mono' }, `${p.voice} · ${p.rate} · ${p.pitch}`),
-                h('div', { className: 'voice-card-actions' },
-                  h(W.Button, {
-                    size: 'sm',
-                    variant: 'primary',
-                    icon: 'play',
-                    spinning: busy === 'preview:' + p.id,
-                    disabled: !!busy,
-                    onClick: () => triggerPreview({ persona: p.id }, p.id),
-                  }, busy === 'preview:' + p.id ? t('auditioning') : t('audition')),
-                  h(W.Button, {
-                    size: 'sm',
-                    icon: 'check',
-                    disabled: !writable || !!busy,
-                    onClick: () => run('updateConfig', {
-                      patch: { ttsVoice: p.voice, ttsRate: p.rate, ttsPitch: p.pitch },
-                    }, () => setNotice(t('savedDefault') + ' (' + p.label + ')')),
-                  }, t('setDefault')),
-                  h(W.CopyPrompt, {
-                    prompt: vText(
-                      `请使用角色人设「${p.label}」(${p.id}) 将以下文本合成为 MP3 语音：`,
-                      `Synthesize the following text to MP3 using persona "${p.label}" (${p.id}):`,
-                    ),
-                    label: t('copyPrompt'),
-                    copiedLabel: t('copied'),
-                    statusText: t('copyStatus'),
-                    failedText: t('copyFailed'),
-                  }),
-                ),
-              )),
-            ),
-          ),
-          h('section', { className: 'voice-block' },
-            h('div', { className: 'voice-block-head' },
-              h('h3', { 'data-dsh-editorial-heading': '' }, t('voicesTitle')),
-              h('span', { className: 'dsh-wb-count' }, `${filteredVoices.length} (${voiceSource})`),
-            ),
-            filteredVoices.length === 0
-              ? h(W.Empty, {
-                  title: t('noMatches'),
-                  icon: 'search',
-                  action: h(W.Button, {
-                    icon: 'close',
-                    onClick: () => { setVoiceQuery(''); setGenderFilter('*'); setTagFilter('*'); },
-                  }, t('clear')),
-                })
-              : h('div', { className: 'voice-card-grid' },
-                  filteredVoices.map(v => {
-                    const isDef = state?.ttsVoice === v.id;
-                    return h('article', {
-                      key: v.id,
-                      className: 'voice-card' + (isDef ? ' is-default' : ''),
-                      'data-dsh-card': '',
-                    },
-                      h('div', { className: 'voice-card-top' },
-                        h('strong', { className: 'voice-mono' }, v.id),
-                        isDef
-                          ? h('span', { className: 'dsh-wb-tag', 'data-tone': 'success' }, t('isDefault'))
-                          : h('span', { className: 'dsh-wb-tag' }, v.gender === 'Male' ? t('male') : t('female')),
-                      ),
-                      h('p', { className: 'voice-muted' }, v.locale),
-                      Array.isArray(v.tags) && v.tags.length > 0
-                        ? h('div', { className: 'voice-tags-row' },
-                            v.tags.slice(0, 5).map(tag => h('span', { key: tag, className: 'dsh-wb-count' }, tag)),
-                          )
-                        : null,
-                      h('div', { className: 'voice-card-actions' },
-                        h(W.Button, {
-                          size: 'sm',
-                          variant: 'primary',
-                          icon: 'play',
-                          spinning: busy === 'preview:' + v.id,
-                          disabled: !!busy,
-                          onClick: () => triggerPreview({ voice: v.id }, v.id),
-                        }, busy === 'preview:' + v.id ? t('auditioning') : t('audition')),
-                        h(W.Button, {
-                          size: 'sm',
-                          icon: 'check',
-                          disabled: !writable || !!busy || isDef,
-                          onClick: () => run('updateConfig', {
-                            patch: { ttsVoice: v.id },
-                          }, () => setNotice(t('savedDefault') + ': ' + v.id)),
-                        }, isDef ? t('isDefault') : t('setDefault')),
-                        h(W.CopyPrompt, {
-                          prompt: vText(
-                            `请使用音色 ${v.id} 为我朗读以下内容并输出 MP3：`,
-                            `Read the following text aloud using voice ${v.id} and save as MP3:`,
-                          ),
-                          label: t('copyPrompt'),
-                          copiedLabel: t('copied'),
-                          statusText: t('copyStatus'),
-                          failedText: t('copyFailed'),
-                        }),
-                      ),
-                    );
-                  }),
-                ),
-          ),
-        );
+              h('h3', null, t('personasTitle')),
+              compact ? h(W.Button, { variant: 'ghost', onClick: () => setCatalogMode('personas') }, vText('查看全部人设', 'All personas'), h(W.Icon, { name: 'right', size: 14 })) : null),
+            visible.map(item => voiceRow(item, true))) : null,
+          showVoices ? h('section', { className: 'voice-list' },
+            h('div', { className: 'voice-block-head' }, h('h3', null, t('voicesTitle')),
+              h('span', { className: 'voice-muted' }, voiceSource === 'edge-online' ? vText('在线目录', 'Online') : vText('内置目录', 'Built in'))),
+            catalog.voices.map(item => voiceRow(item, false))) : null,
+          !showPersonas && !showVoices ? h(W.Empty, { title: t('noMatches'), icon: 'search',
+            action: h(W.Button, { onClick: clear }, vText('显示全部', 'Show all')) }) : null);
       }
 
       function renderStudioTab() {
@@ -831,11 +802,12 @@ window.__ModuleLoader__.load({
             },
           },
             h('div', { className: 'voice-block-head' },
-              h('h3', { 'data-dsh-editorial-heading': '' }, vText('实时参数试配台（含同步字幕跟读）', 'Live Audition Playground')),
+              h('h3', { 'data-dsh-editorial-heading': '' }, vText('台词试配', 'Live Audition Playground')),
               h('span', { className: 'dsh-wb-count' }, `${studioText.length} / 300`),
             ),
             h('textarea', {
               className: 'dsh-wb-textarea',
+              ref: studioInput,
               maxLength: 300,
               value: studioText,
               disabled: !!busy,
@@ -849,7 +821,7 @@ window.__ModuleLoader__.load({
                   label: vText('选择音色或人设', 'Choose voice or persona'),
                   value: selectedTarget,
                   items: ensureOption(selectedTarget),
-                  onChange: setStudioVoice,
+                  onChange: selectForStudio,
                 }),
               ),
               h('label', { className: 'voice-field' },
@@ -887,7 +859,7 @@ window.__ModuleLoader__.load({
                 icon: 'play',
                 spinning: busy === 'preview:studio',
                 disabled: !!busy || !studioText.trim(),
-              }, busy === 'preview:studio' ? t('auditioning') : vText('立即试听并跟读测算时长', 'Audition & Measure Duration')),
+              }, busy === 'preview:studio' ? t('auditioning') : vText('试听台词', 'Audition & Measure Duration')),
               h(W.CopyPrompt, {
                 prompt: vText(
                   `请用音色/人设「${selectedTarget}」（语速 ${studioRate}，音调 ${studioPitch}${studioInstructions.trim() ? `，情绪指令：${studioInstructions.trim()}` : ''}）合成以下文稿：${studioText}`,
@@ -1655,6 +1627,7 @@ const VOICE_WORKBENCH_CSS = `
 }
 
 .voice-workbench .voice-player-bar {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1771,21 +1744,6 @@ const VOICE_WORKBENCH_CSS = `
   width: min(1040px, 100%);
 }
 
-.voice-workbench .voice-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: var(--w-radius-md);
-  border: var(--dsh-control-border-width, 0.5px) solid var(--w-border);
-  background: var(--w-bg-1);
-}
-
-.voice-workbench .voice-filter-select {
-  min-width: 140px;
-}
-
 .voice-workbench .voice-block {
   display: flex;
   flex-direction: column;
@@ -1807,49 +1765,6 @@ const VOICE_WORKBENCH_CSS = `
   line-height: 21px;
   font-weight: 650;
   color: var(--w-ink);
-}
-
-.voice-workbench .voice-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 10px;
-}
-
-.voice-workbench .voice-card {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 12px 14px;
-  border-radius: var(--w-radius-md);
-  border: var(--dsh-control-border-width, 0.5px) solid var(--w-border);
-  background: var(--w-bg-1);
-}
-
-.voice-workbench .voice-card.is-default {
-  border-color: var(--w-accent);
-  background: var(--w-accent-soft);
-}
-
-.voice-workbench .voice-card-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.voice-workbench .voice-card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-block-start: auto;
-  padding-block-start: 4px;
-}
-
-.voice-workbench .voice-tags-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
 }
 
 .voice-workbench .voice-muted {
@@ -2038,5 +1953,100 @@ const VOICE_WORKBENCH_CSS = `
   .voice-workbench .voice-section-stack {
     padding: 12px 12px 24px;
   }
+}
+.voice-workbench .voice-browser { gap: 12px; }
+.voice-workbench .voice-filter-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(130px, .3fr) minmax(156px,.34fr);
+  gap: 10px;
+  padding: 0;
+  border: none;
+  background: none;
+}
+.voice-workbench .voice-filter-select { min-width: 0; }
+.voice-workbench .voice-filter-bar input::placeholder { color: var(--w-muted); opacity: .9; }
+.voice-workbench .voice-catalog-bar,
+.voice-workbench .voice-mode,
+.voice-workbench .voice-entry-title,
+.voice-workbench .voice-entry-actions,
+.voice-workbench .voice-attributes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.voice-workbench .voice-mode { gap: 2px; padding: 3px; border-radius: var(--w-radius-md); background: var(--w-bg-1); border: 1px solid var(--w-border); }
+.voice-workbench .voice-mode button { font-size: 13px; padding-inline: 12px; }
+.voice-workbench .voice-mode [aria-pressed="true"] { background: var(--w-accent-soft); color: var(--w-accent); font-weight: 650; }
+.voice-workbench .voice-catalog-bar > :last-child { margin-inline-start: auto; }
+.voice-workbench .voice-list { min-width: 0; }
+.voice-workbench .voice-list .voice-block-head { min-height: 40px; }
+.voice-workbench .voice-list h3 { font-size: 14px; font-weight: 650; margin: 0; }
+.voice-workbench .voice-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 9px;
+  padding: 12px 4px;
+  border-top: 1px solid var(--w-border);
+}
+.voice-workbench .voice-entry[data-current] { background: var(--w-accent-soft); }
+.voice-workbench .voice-entry:hover { background: color-mix(in srgb,var(--w-accent) 4%,transparent); }
+.voice-workbench .voice-listen.dsh-wb-btn {
+  display: inline-grid; place-items: center;
+  width: 36px; height: 36px; min-width: 36px;
+  padding: 0; border-radius: 50%;
+}
+.voice-workbench .voice-pause { width: 10px; height: 13px; border-inline: 3px solid currentColor; box-sizing: border-box; }
+.voice-workbench .voice-caption { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.voice-workbench .voice-entry-title strong { font-size: 14px; line-height: 1.35; font-weight: 650; color: var(--w-ink); }
+.voice-workbench .voice-attributes { font-size: 12px; color: var(--w-muted); line-height: 1.45; }
+.voice-workbench .voice-current-label { font-size: 12px; font-weight: 600; color: var(--w-accent); }
+.voice-workbench .voice-entry-actions { gap: 4px; justify-content: end; }
+.voice-workbench .voice-entry-actions .dsh-wb-btn { font-size: 12px; padding-inline: 9px; }
+.voice-workbench .voice-entry-actions .dsh-wb-btn:first-child { font-weight: 600; }
+.voice-workbench .voice-close-player { position: absolute; inset-inline-end: 6px; top: 6px; }
+.voice-workbench .voice-player-top { padding-inline-end: 30px; }
+.voice-workbench .voice-player-meta { min-width: 0; overflow-wrap: anywhere; }
+.voice-workbench .voice-player-controls { min-width: min(100%, 270px); }
+.voice-workbench .voice-audio-el { max-width: 100%; }
+.voice-workbench .voice-cue-chip { max-width: 100%; text-align: start; overflow-wrap: anywhere; }
+.voice-workbench .voice-cue-text { min-width: 0; }
+.voice-workbench .voice-field, .voice-workbench .voice-dialogue-row { min-width: 0; }
+.voice-workbench .voice-panel-card { min-width: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 650px) {
+  .voice-workbench.dsh-wb-page { padding-inline-start: 0; }
+  .voice-workbench .dsh-wb-heading { padding-inline-start: var(--dsh-frame-leading-clearance, 0px); }
+}
+@container dsh-workbench (max-width: 760px) {
+  .voice-workbench .dsh-wb-subtitle { display: none; }
+  .voice-workbench .dsh-wb-header { gap: 5px; padding: 7px 12px; }
+  .voice-workbench .dsh-wb-header-actions { width: auto; margin-inline-start: auto; gap: 4px; }
+  .voice-workbench .dsh-wb-tabs-layout { min-height: min(340px, 65dvh); }
+  .voice-workbench .voice-player-top { padding-inline-end: 0; }
+  .voice-workbench .voice-player-meta { padding-inline-end: 28px; }
+  .voice-workbench .voice-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .voice-workbench .dsh-wb-search { grid-column: 1 / -1; }
+  .voice-workbench .voice-entry { grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding: 12px 0; }
+  .voice-workbench .voice-entry-actions { grid-column: 2; justify-content: start; }
+  .voice-workbench .voice-entry-actions .dsh-wb-btn { padding-inline: 6px; }
+  .voice-workbench .dsh-wb-tabs { flex-wrap: wrap; padding: 4px 12px; gap: 2px; }
+  .voice-workbench .dsh-wb-tab.dsh-wb-tab { min-height: 30px; font-size: 12px; padding: 4px 6px; }
+  .voice-workbench .voice-guide-wrap { padding: 0 12px; }
+  .voice-workbench .voice-mode button { padding-inline: 8px; }
+  .voice-workbench .voice-player-bar { margin: 6px 12px; padding: 9px 10px; gap: 5px; }
+  .voice-workbench .voice-player-controls { min-width: 100%; }
+  .voice-workbench .voice-player-controls audio { flex-basis: 100%; }
+  .voice-workbench .voice-cue-strip { max-height: 72px; }
+  .voice-workbench .voice-panel-card { padding: 12px; }
+}
+@container dsh-workbench (max-width: 440px) {
+  .voice-workbench .voice-entry-actions { grid-column: 1 / -1; }
+  .voice-workbench .voice-catalog-bar > :last-child { margin-inline-start: 0; }
+  .voice-workbench .voice-filter-bar .dsh-wb-menu-btn { padding-inline: 6px; gap: 4px; }
+  .voice-workbench .voice-filter-bar .dsh-wb-menu-btn > svg:first-child { display: none; }
 }
 `;
